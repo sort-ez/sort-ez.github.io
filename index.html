@@ -1,0 +1,730 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SORT-EZ Simulation</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Semi+Condensed:wght@500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: practical engineering explainer for a student design review — plain, exact, honest about what is simulated
+   IDEA: a workshop bench: the machine running on the left, the team's parts sheet pinned beside it
+   PICTURE: the live 3D machine with numbered callouts, plus what the Pi camera actually sees
+   COLOUR and TYPE: warm bench white / night charcoal, tomato red accent, four bin colours; Barlow throughout
+   LAYOUT: machine dominant, controls docked under it, tabbed sheet on the right; stacks below 1000px */
+:root{color-scheme:light dark;
+ --bg:light-dark(#f4f1eb,#121212);--panel:light-dark(#fffdf9,#1a1a1a);--ink:light-dark(#1d1b18,#ecebe7);--muted:light-dark(#5d5850,#a8a49d);
+ --line:light-dark(#e2dcd1,#2e2d2b);--chip:light-dark(#efe9df,#252422);--scene:light-dark(#ebe5da,#171717);--floor:light-dark(#ddd4c5,#222120);
+ --tomato:#d63b22;--fresh:#2f9e44;--use:#d39200;--dmg:#8a3516;--unc:#2f6db5;--code:light-dark(#f3eee6,#202020)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Barlow,system-ui,sans-serif;overflow-x:clip;display:grid;grid-template-rows:auto minmax(0,1fr);height:100dvh}
+.top{display:flex;align-items:center;justify-content:space-between;gap:10px 16px;flex-wrap:wrap;padding:10px max(1.6vw,16px);border-bottom:1px solid var(--line);background:var(--panel)}
+.top h1{font:700 30px/1.05 Barlow;margin:0;letter-spacing:-.01em}
+.top p{margin:2px 0 0;color:var(--muted);font-size:16px}
+.tag{font:600 14px 'Barlow Semi Condensed';padding:6px 12px;border-radius:999px;border:1.5px solid var(--tomato);color:var(--ink);white-space:nowrap}
+.app{display:grid;grid-template-columns:minmax(0,1fr) 420px;min-height:0}
+.stage{display:flex;flex-direction:column;min-height:0;border-right:1px solid var(--line)}
+.vp{position:relative;flex:1;min-height:320px;background:var(--scene);overflow:hidden}
+.vp>canvas{display:block;width:100%;height:100%;touch-action:none;outline:none}
+.nogl{position:absolute;inset:auto 16px 45% 16px;text-align:center;color:var(--muted)}
+.ov{position:absolute;z-index:4;top:10px;left:10px;right:10px;display:flex;gap:6px;overflow-x:auto;padding-bottom:2px}
+.ov button{flex:none;min-height:38px;background:color-mix(in srgb,var(--panel) 90%,transparent);backdrop-filter:blur(6px)}
+.ov .sep{flex:1 0 8px}
+#labels{position:absolute;inset:0;pointer-events:none;z-index:2;overflow:hidden}
+.lb{position:absolute;left:0;top:0;display:flex;align-items:center;gap:6px;padding:2px 9px 2px 2px;border-radius:999px;background:var(--panel);border:1px solid var(--line);font:600 13px/1.2 'Barlow Semi Condensed';white-space:nowrap;box-shadow:0 2px 8px rgb(0 0 0/.14);transition:border-color .2s}
+.lb i{font-style:normal;width:21px;height:21px;border-radius:50%;display:grid;place-items:center;background:var(--ink);color:var(--panel);font-size:13px}
+.lb.on{border-color:var(--tomato)}.lb.on i{background:var(--tomato);color:#fff}
+.lb.dim{padding:2px 8px;background:transparent;border:0;box-shadow:none;color:var(--muted)}
+.compact .lb:not(.dim) span{display:none}.compact .lb:not(.dim){padding:2px}
+.pi{position:absolute;right:10px;bottom:10px;z-index:3;margin:0;width:212px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:6px;box-shadow:0 6px 20px rgb(0 0 0/.16)}
+.pi canvas,.live{width:100%;aspect-ratio:4/3;border-radius:8px;display:block;background:#0c0c0c}
+.pi figcaption{font:600 13px 'Barlow Semi Condensed';padding:5px 2px 0;color:var(--muted);display:flex;justify-content:space-between}
+.dock{padding:10px 14px 12px;border-top:1px solid var(--line);background:var(--panel);display:grid;gap:10px}
+.states{display:flex;gap:6px;list-style:none;margin:0;padding:0;overflow-x:auto}
+.states li{flex:none;font:600 14px 'Barlow Semi Condensed';padding:5px 11px;border-radius:8px;background:var(--chip);color:var(--muted);transition:background .2s,color .2s}
+.states li.on{background:var(--tomato);color:#fff}
+.status{font-size:16px;min-height:1.55em;display:flex;gap:8px;align-items:baseline}
+.status b{font-weight:700}
+.ctl{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+button{font:600 15px Barlow,sans-serif;min-height:44px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:var(--chip);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;gap:7px}
+button:hover{border-color:color-mix(in srgb,var(--ink) 35%,transparent)}
+button:focus-visible,.tabs button:focus-visible{outline:3px solid var(--tomato);outline-offset:2px}
+button[aria-pressed=true]{background:var(--ink);color:var(--panel);border-color:var(--ink)}
+.primary{background:var(--tomato)!important;border-color:var(--tomato)!important;color:#fff!important;min-width:104px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.seg button{border:0;border-radius:0;min-width:50px;padding:0 10px}
+.grp{display:inline-flex;gap:6px;flex-wrap:wrap;align-items:center}
+.grp>span{font-size:14px;color:var(--muted)}
+.add .dot{width:11px;height:11px}
+.bins{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.bin{display:flex;align-items:center;gap:8px;padding:7px 10px;border-radius:10px;background:var(--chip);font-size:15px;line-height:1.2}
+.bin b{margin-left:auto;font:700 24px/1 Barlow;font-variant-numeric:tabular-nums}
+.dot{width:12px;height:12px;border-radius:50%;flex:none;display:inline-block}
+.side{overflow-y:auto;background:var(--panel);min-height:0}
+.tabs{display:flex;gap:2px;padding:6px 10px 0;position:sticky;top:0;background:var(--panel);z-index:5;overflow-x:auto;border-bottom:1px solid var(--line)}
+.tabs button{flex:none;border:0;background:none;border-radius:8px 8px 0 0;border-bottom:3px solid transparent;padding:0 10px;color:var(--muted)}
+.tabs button[aria-selected=true]{border-bottom-color:var(--tomato);color:var(--ink)}
+.panel{padding:16px 18px 32px}.panel[hidden]{display:none}
+.panel h2{font:700 26px/1.1 Barlow;margin:4px 0 8px;text-wrap:balance}
+.panel h3{font:700 19px/1.2 Barlow;margin:22px 0 8px}
+.panel p{margin:0 0 10px}
+.muted{color:var(--muted)}.sm{font-size:14px}
+.note{border-left:3px solid var(--tomato);padding:8px 12px;background:var(--chip);border-radius:0 8px 8px 0;font-size:15px;margin:12px 0}
+.steps{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:6px;counter-reset:s}
+.steps li{display:grid;grid-template-columns:30px minmax(0,1fr);gap:4px 10px;padding:10px 10px 10px 8px;border-radius:10px;border:1px solid transparent;cursor:pointer;counter-increment:s}
+.steps li::before{content:counter(s);width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:var(--chip);font-weight:700;grid-row:span 2}
+.steps li:hover{border-color:var(--line)}
+.steps li.on{background:var(--chip);border-color:var(--tomato)}.steps li.on::before{background:var(--tomato);color:#fff}
+.steps b{font-size:17px}.steps span{font-size:15px;color:var(--muted)}
+.steps li.on span{color:var(--ink)}
+.views{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:10px}
+.views figure{margin:0}
+.views canvas{width:100%;aspect-ratio:4/3;border-radius:6px;background:var(--chip);display:block;border:2px solid transparent}
+.views figure.worst canvas{border-color:var(--tomato)}
+.views figcaption{font:600 13px 'Barlow Semi Condensed';color:var(--muted);margin:3px 0 2px}
+.bar{display:grid;grid-template-columns:14px minmax(0,1fr) 30px;align-items:center;gap:3px;font:500 13px 'Barlow Semi Condensed';font-variant-numeric:tabular-nums}
+.bar i{height:7px;border-radius:4px;background:var(--chip);overflow:hidden;display:block}
+.bar i u{display:block;height:100%;text-decoration:none}
+.bar em{font-style:normal;text-align:right}
+.result{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 14px;align-items:center;margin-top:14px;padding:12px 14px;border-radius:12px;background:var(--chip)}
+.score{font:700 46px/1 Barlow;font-variant-numeric:tabular-nums;grid-row:span 2}
+.score small{font-size:18px;color:var(--muted);font-weight:600}
+.cat{font:700 19px/1.2 Barlow;display:flex;align-items:center;gap:8px}
+.why{font-size:15px;color:var(--muted)}
+table{width:100%;border-collapse:collapse;font-size:15px;margin:6px 0}
+th{text-align:left;font:600 14px 'Barlow Semi Condensed';color:var(--muted);border-bottom:1px solid var(--line);padding:6px 6px 6px 0}
+td{border-bottom:1px solid var(--line);padding:7px 6px 7px 0;vertical-align:top}
+td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.src{font-size:14px;color:var(--muted)}
+.buy{color:var(--tomato);font-weight:600}
+pre{background:var(--code);border-radius:10px;padding:12px;font:13.5px/1.5 ui-monospace,Menlo,Consolas,monospace;overflow-x:auto;margin:6px 0}
+.copy{min-height:36px;font-size:14px;padding:0 10px}
+.arch{width:100%;height:auto;display:block}
+.arch rect{fill:var(--chip);stroke:var(--line);stroke-width:1.5;transition:fill .25s,stroke .25s}
+.arch .pi4{fill:none;stroke:var(--muted);stroke-dasharray:5 4}
+.arch text{fill:var(--ink);font:600 13px 'Barlow Semi Condensed',sans-serif}
+.arch text.s{fill:var(--muted);font-weight:500;font-size:12.5px}
+.arch g.on rect{fill:color-mix(in srgb,var(--tomato) 16%,var(--panel));stroke:var(--tomato)}
+.arch path{stroke:var(--muted);stroke-width:1.5;fill:none}
+.sm-list{margin:6px 0;padding-left:20px}.sm-list li{margin:3px 0}
+.sm-list li.on{color:var(--tomato);font-weight:600}
+.pipe{list-style:none;padding:0;margin:8px 0;display:grid;gap:6px}
+.pipe li{padding:8px 10px;background:var(--chip);border-radius:8px;font-size:15px}
+.probe{position:absolute;width:0;height:0;overflow:hidden}
+@media(max-width:1000px){body{display:block;height:auto}.app{grid-template-columns:minmax(0,1fr)}.stage{border-right:0}.vp{flex:none;height:62vh;min-height:360px}.side{overflow:visible;border-top:1px solid var(--line)}.tabs{top:0}}
+@media(max-width:700px){.pi{display:none}.top h1{font-size:26px}}
+@media(max-width:600px){.bins{grid-template-columns:repeat(2,minmax(0,1fr))}.views{grid-template-columns:repeat(2,minmax(0,1fr))}table{font-size:14px}
+ .stack thead{display:none}.stack tr{display:grid;padding-block:8px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7.5em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7em;margin-inline-start:-7.5em;color:var(--muted);font-size:13px}.stack td:empty{display:none}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header class="top">
+  <div>
+    <h1>SORT-EZ</h1>
+    <p>Tomato inspection &amp; sorting machine — 3D design simulation, design v2</p>
+  </div>
+  <span class="tag">Design simulation — not a physical working prototype</span>
+</header>
+
+<main class="app">
+  <section class="stage" aria-label="3D machine">
+    <div class="vp" id="vp">
+      <div class="ov" role="toolbar" aria-label="Camera views">
+        <button data-view="overview" aria-pressed="true">Overview</button>
+        <button data-view="feed" aria-pressed="false">Feeding</button>
+        <button data-view="inspect" aria-pressed="false">Inspection</button>
+        <button data-view="sort" aria-pressed="false">Sorting</button>
+        <button data-view="electronics" aria-pressed="false">Electronics</button>
+        <span class="sep"></span>
+        <button id="xray" aria-pressed="false">See inside</button>
+        <button id="lblBtn" aria-pressed="true">Labels</button>
+      </div>
+      <div id="labels"></div>
+      <figure class="pi"><canvas id="piInset" width="320" height="240"></canvas><figcaption><span>Pi camera view</span><span id="piTag">live</span></figcaption></figure>
+    </div>
+    <div class="dock">
+      <ol class="states" id="states"></ol>
+      <div class="status" id="status" aria-live="polite">Starting…</div>
+      <div class="ctl">
+        <button class="primary" id="play"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path id="playIco" d="M3 1.5v11l9-5.5z" fill="currentColor"/></svg><span id="playTxt">Pause</span></button>
+        <button id="step" title="Run to the next stage, then pause">Next stage</button>
+        <span class="seg" role="group" aria-label="Speed"><button data-sp=".5" aria-pressed="false">0.5×</button><button data-sp="1" aria-pressed="true">1×</button><button data-sp="2" aria-pressed="false">2×</button></span>
+        <button id="batch">Load batch</button>
+        <span class="grp add"><span>Add one:</span>
+          <button data-add="fresh"><i class="dot" style="background:var(--fresh)"></i>Fresh</button>
+          <button data-add="slight"><i class="dot" style="background:var(--use)"></i>Soft spot</button>
+          <button data-add="rotten"><i class="dot" style="background:var(--dmg)"></i>Rotten</button>
+          <button data-add="odd"><i class="dot" style="background:var(--unc)"></i>Ambiguous</button>
+        </span>
+        <button id="reset">Reset</button>
+      </div>
+      <div class="bins" id="binChips"></div>
+    </div>
+  </section>
+
+  <aside class="side" aria-label="Explanation">
+    <div class="tabs" role="tablist">
+      <button role="tab" data-tab="how" aria-selected="true">How it works</button>
+      <button role="tab" data-tab="ai" aria-selected="false">AI decision</button>
+      <button role="tab" data-tab="hw" aria-selected="false">Hardware</button>
+      <button role="tab" data-tab="arch" aria-selected="false">Architecture</button>
+      <button role="tab" data-tab="fix" aria-selected="false">Design fixes</button>
+    </div>
+
+    <section class="panel" data-panel="how" role="tabpanel">
+      <h2>One tomato at a time, by gravity</h2>
+      <p>Hopper → star wheel → gravity chute → rotating rollers under the camera → AI score → servo diverter → four bins. Only four actuators; gravity moves the tomato everywhere else. Tap a step to fly the camera there.</p>
+      <ol class="steps" id="steps">
+        <li data-view="feed" data-n="1"><b>Load the hopper</b><span>Holds about 9 tomatoes. Its floor slopes 16° toward a side window in the star-wheel housing.</span></li>
+        <li data-view="feed" data-n="2"><b>Singulate — star wheel</b><span>Six pockets. A 28BYJ-48 stepper turns it exactly 60°: one pocket, one tomato. While it is stopped nothing can pass, so it is also the hopper's gate.</span></li>
+        <li data-view="feed" data-n="3"><b>Gravity chute</b><span>The tomato drops about 40 mm onto a foam pad and rolls down a 20° foam-lined chute onto the rollers.</span></li>
+        <li data-view="inspect" data-n="4"><b>Hold and detect</b><span>The rollers slope 3°, so it rolls gently against the stopper flap — directly under the camera. The IR sensor confirms it is seated.</span></li>
+        <li data-view="inspect" data-n="5"><b>Rotate and capture</b><span>LEDs on. The N25 motor turns one roller through a 3:1 belt; the tomato turns about 30 rpm and the camera grabs 4 views, 90° apart.</span></li>
+        <li data-view="inspect" data-n="6"><b>Classify</b><span>OpenCV crops the tomato in each view; the TFLite model scores each crop; the most damaged view decides; a 0–100 score is shown.</span></li>
+        <li data-view="sort" data-n="7"><b>Aim first, then release</b><span>The MG996R servo turns the diverter to the right bin <em>before</em> the SG90 lifts the stopper. The IR sensor going clear confirms the tomato left.</span></li>
+        <li data-view="sort" data-n="8"><b>Collect</b><span>Bin 1 Fresh · Bin 2 Use first · Bin 3 Fully damaged · Bin 4 Uncertain (manual check). The next tomato is fed.</span></li>
+      </ol>
+      <div class="note">This is a design simulation of the intended sequence, not a working prototype. Timings (about 5–6 s per tomato) are estimates, and the AI result comes from a simulated stand-in — see <b>AI decision</b>.</div>
+      <h3>Phase 1 build</h3>
+      <p>The same diverter works with two bins (Fresh, and Check / Reject), as the project overview recommends: use two of its four positions and show all four outcomes in software. The camera/model and the IR-to-servo action can be demonstrated before the powered rollers are ready by turning the tomato by hand.</p>
+    </section>
+
+    <section class="panel" data-panel="ai" role="tabpanel" hidden>
+      <h2>What the camera sees, and how it decides</h2>
+      <canvas class="live" id="piLive" width="320" height="240" aria-label="Simulated Pi camera view"></canvas>
+      <p class="sm muted" style="margin-top:6px">Rendered from the Pi camera position in the 3D model: 150 mm above the tomato, Pi Camera v2 field of view. The green box is the region OpenCV would crop.</p>
+      <h3 id="vTitle">Four views of the current tomato</h3>
+      <div class="views" id="views"></div>
+      <div class="result" id="result">
+        <div class="score" id="rScore">–<small>/100</small></div>
+        <div class="cat" id="rCat">Waiting for a tomato</div>
+        <div class="why" id="rWhy">Each view gets three probabilities: F fresh, S slightly rotten, R visibly rotten.</div>
+      </div>
+      <h3>Decision rule</h3>
+      <ol class="sm-list">
+        <li>Run the model on each of the 4 crops.</li>
+        <li>Pick the <b>most damaged view</b> (highest S + 2R). A spot seen on one side must not be averaged away by three clean sides.</li>
+        <li>Blend: 60% that view + 40% the average of all four.</li>
+        <li>Score = 100 × P(fresh) + 50 × P(slightly rotten).</li>
+        <li>If the top probability is under 55%, or leads the next by under 12 points → <b>Uncertain</b>, manual check.</li>
+      </ol>
+      <p class="sm muted">55% and 12 points are example values. The real thresholds must be chosen on validation images, and the 0–100 score is an estimate, not a lab freshness measurement.</p>
+      <div class="note"><b>Simulated classifier.</b> Here a rule-based stand-in reads how much of each defect faces the camera in the 3D scene. The real system will run a MobileNetV2 model trained on the team's labelled photos. Treat this tab as the proposed interface, a mock-up.</div>
+      <h3>Batch log</h3>
+      <table><thead><tr><th>Tomato</th><th class="n">Score</th><th>Result</th></tr></thead><tbody id="log"><tr><td colspan="3" class="muted">No tomatoes sorted yet.</td></tr></tbody></table>
+      <h3>How the real model gets trained</h3>
+      <ol class="pipe">
+        <li><b>Collect</b> — public tomato datasets plus the team's own photos taken inside this same LED hood, so training and use see the same light.</li>
+        <li><b>Label</b> — Fresh / Slightly rotten / Visibly rotten, balanced classes, several varieties and ripeness levels.</li>
+        <li><b>Augment</b> — rotation, small brightness and colour shifts.</li>
+        <li><b>Fine-tune</b> MobileNetV2 (Keras or Teachable Machine), export .tflite.</li>
+        <li><b>Run on the Pi</b> — measure inference time per view and accuracy on held-out tomatoes; report measured numbers only.</li>
+      </ol>
+      <p class="sm muted">An RGB camera sees the surface only: internal spoilage is not detected, and a red tomato is not automatically fresh.</p>
+    </section>
+
+    <section class="panel" data-panel="hw" role="tabpanel" hidden>
+      <h2>Parts, jobs and connections</h2>
+      <div class="note">Planned wiring — not yet integrated or tested. Check stock and ratings with the lab in-charge.</div>
+      <table class="stack"><thead><tr><th>Part</th><th>Job</th><th>Connects to</th></tr></thead><tbody id="hwRows"></tbody></table>
+      <h3>Power plan</h3>
+      <ul class="sm-list">
+        <li><b>Rail A, 5.1 V 3 A</b> — Raspberry Pi only (official supply).</li>
+        <li><b>Rail B, 5 V 5 A</b> — both servos, stepper (via ULN2003), LED ring. MG996R can draw ~2.5 A when stalled.</li>
+        <li><b>Rail C, 7.5 V</b> — L298N motor input. The L298N drops about 1.5 V, so the 6 V N25 sees about 6 V. Never 9–12 V.</li>
+        <li>All grounds joined. Pi GPIO is 3.3 V: the IR module is powered at 3.3 V, and no motor or servo is powered from a GPIO pin.</li>
+      </ul>
+      <h3>Key dimensions</h3>
+      <p class="sm muted">For drawings and the cardboard mechanical-layout mock-up.</p>
+      <table class="stack"><thead><tr><th>Item</th><th>Size</th></tr></thead><tbody id="dimRows"></tbody></table>
+    </section>
+
+    <section class="panel" data-panel="arch" role="tabpanel" hidden>
+      <h2>How the parts talk to each other</h2>
+      <p>The Pi runs one Python loop. Blocks light up as the simulation uses them.</p>
+      <svg class="arch" viewBox="0 0 360 614" role="img" aria-label="System block diagram">
+        <defs><marker id="ah" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="currentColor" style="fill:var(--muted)"/></marker></defs>
+        <g id="b-ir"><rect x="6" y="6" width="166" height="48" rx="8"/><text x="18" y="27">IR sensor</text><text class="s" x="18" y="44">seated / left → GPIO17</text></g>
+        <g id="b-cam"><rect x="188" y="6" width="166" height="48" rx="8"/><text x="200" y="27">Pi Camera</text><text class="s" x="200" y="44">4 frames → CSI</text></g>
+        <path d="M89 54v34" marker-end="url(#ah)"/><path d="M271 54v34" marker-end="url(#ah)"/>
+        <rect class="pi4" x="6" y="92" width="348" height="250" rx="10"/>
+        <text x="18" y="114">Raspberry Pi 4</text>
+        <g id="b-ctrl"><rect x="18" y="124" width="324" height="44" rx="7"/><text x="30" y="144">Control loop (Python)</text><text class="s" x="30" y="160">state machine, gpiozero / pigpio</text></g>
+        <g id="b-cv"><rect x="18" y="176" width="324" height="44" rx="7"/><text x="30" y="196">OpenCV</text><text class="s" x="30" y="212">find tomato, crop ROI, reject blurred frames</text></g>
+        <g id="b-tfl"><rect x="18" y="228" width="324" height="44" rx="7"/><text x="30" y="248">TFLite MobileNetV2 × 4 views</text><text class="s" x="30" y="264">P(fresh), P(slight), P(rotten) per view</text></g>
+        <g id="b-dec"><rect x="18" y="280" width="324" height="50" rx="7"/><text x="30" y="300">Decision</text><text class="s" x="30" y="318">worst view → score 0–100 → bin / Uncertain</text></g>
+        <path d="M89 342v24" marker-end="url(#ah)"/><path d="M271 342v24" marker-end="url(#ah)"/>
+        <g id="b-l298"><rect x="6" y="370" width="166" height="52" rx="8"/><text x="18" y="391">L298N → N25 motor</text><text class="s" x="18" y="410">rollers, PWM GPIO18</text></g>
+        <g id="b-uln"><rect x="188" y="370" width="166" height="52" rx="8"/><text x="200" y="391">ULN2003 → 28BYJ-48</text><text class="s" x="200" y="410">star wheel, 60° steps</text></g>
+        <g id="b-sg"><rect x="6" y="430" width="166" height="52" rx="8"/><text x="18" y="451">SG90 servo</text><text class="s" x="18" y="470">stopper, PWM GPIO12</text></g>
+        <g id="b-mg"><rect x="188" y="430" width="166" height="52" rx="8"/><text x="200" y="451">MG996R servo</text><text class="s" x="200" y="470">diverter, PWM GPIO13</text></g>
+        <g id="b-led"><rect x="6" y="490" width="166" height="52" rx="8"/><text x="18" y="511">MOSFET → LEDs</text><text class="s" x="18" y="530">fixed white light, GPIO26</text></g>
+        <g id="b-log"><rect x="188" y="490" width="166" height="52" rx="8"/><text x="200" y="511">Log / dashboard</text><text class="s" x="200" y="530">score, category, counts</text></g>
+        <g><rect x="6" y="552" width="348" height="56" rx="8"/><text x="18" y="572">Power rails</text><text class="s" x="18" y="592">5.1 V Pi · 5 V servos, stepper, LEDs · 7.5 V motor</text></g>
+      </svg>
+      <h3>Control sequence</h3>
+      <ol class="sm-list" id="smList">
+        <li data-s="FEED">Feed — index star wheel 60° until IR sees a tomato</li>
+        <li data-s="DETECT">Detect — IR steady for 0.3 s</li>
+        <li data-s="SCAN">Spin and capture — LEDs + roller motor on, 4 frames every 0.5 s</li>
+        <li data-s="CLASSIFY">Classify — crop, run model, decide</li>
+        <li data-s="AIM">Aim — servo to bin angle, wait to settle</li>
+        <li data-s="RELEASE">Release — open stopper, wait for IR clear (else jam alarm), close</li>
+        <li data-s="LOG">Log — record score and category, count</li>
+      </ol>
+      <h3 style="display:flex;justify-content:space-between;align-items:center">Main loop <button class="copy" id="copyCode">Copy</button></h3>
+<pre id="code">while True:
+    star_wheel.step_degrees(60)              # stepper, ~341 steps
+    if not ir.wait_for_seated(timeout=2):
+        continue                             # empty pocket: index again
+    leds.on(); roller.forward(speed=0.35)    # PWM, ≈30 rpm tomato
+    frames = []
+    for k in range(4):                       # one frame per 90°
+        frames.append(camera.capture_array())
+        sleep(0.5)
+    roller.stop(); leds.off()
+    probs = [model(crop_tomato(f)) for f in frames]
+    score, label = decide(probs)             # worst-view rule
+    diverter.angle = BIN_ANGLE[label]        # aim first …
+    sleep(0.3)
+    stopper.open()                           # … then release
+    if not ir.wait_until_clear(timeout=2):
+        alarm("jam")
+    sleep(0.35); stopper.close()
+    log(score, label)</pre>
+    </section>
+
+    <section class="panel" data-panel="fix" role="tabpanel" hidden>
+      <h2>What was wrong in v1, and what v2 changes</h2>
+      <p>The v1 model looked complete, but several parts could not have worked together. v2 keeps the team's hopper, star wheel, stopper, rollers, camera, IR sensor and four bins, and replaces the belts and four pushers with gravity and one servo diverter.</p>
+      <table class="stack"><thead><tr><th>Problem in v1</th><th>Fix in v2</th></tr></thead><tbody id="fixRows"></tbody></table>
+    </section>
+  </aside>
+</main>
+<i class="probe" id="pScene" style="background:var(--scene)"></i><i class="probe" id="pFloor" style="background:var(--floor)"></i><i class="probe" id="pInk" style="background:var(--muted)"></i>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+(()=>{
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const DEG=Math.PI/180,TAU=Math.PI*2,G=9810;
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const rnd=(a,b)=>a+Math.random()*(b-a);
+
+/* ---------- static content ---------- */
+const BINS=[
+ {key:'fresh',name:'Fresh',n:1,ang:-67.5,col:0x2f9e44,css:'var(--fresh)'},
+ {key:'use',name:'Use first',n:2,ang:-22.5,col:0xd39200,css:'var(--use)'},
+ {key:'dmg',name:'Fully damaged',n:3,ang:22.5,col:0x8a3516,css:'var(--dmg)'},
+ {key:'unc',name:'Uncertain',n:4,ang:67.5,col:0x2f6db5,css:'var(--unc)'}];
+const HOME=3;
+const STATES=[['FEED','Feed'],['DETECT','Detect'],['SCAN','Spin & capture'],['CLASSIFY','Classify'],['AIM','Aim'],['RELEASE','Release'],['LOG','Log']];
+const HW=[
+ ['Raspberry Pi 4','Runs the Python control loop, OpenCV and TensorFlow Lite','Rail A 5.1 V','Listed (item 86)'],
+ ['Pi Camera v2 / Module 3','Top view inside the hood, 150 mm above the tomato','CSI ribbon','Listed (item 4)'],
+ ['IR obstacle sensor','"Tomato seated" and "tomato has left" signals','OUT → GPIO17, powered at 3.3 V','Listed (item 88)'],
+ ['N25 6 V geared motor','Turns one roller through a 3:1 GT2 belt; the other roller idles','L298N OUT1/2','Listed (item 71); belt and pulleys to buy'],
+ ['L298N driver','Roller motor speed (PWM) and direction','ENA ← GPIO18, IN1/IN2 ← GPIO23/24, Rail C','Listed (item 117)'],
+ ['28BYJ-48 stepper + ULN2003','Turns the star wheel exactly 60° per tomato','IN1–IN4 ← GPIO5/6/16/20, Rail B','Not listed — buy'],
+ ['SG90 micro servo','Stopper flap: hold under camera / release','Signal ← GPIO12, Rail B','Not listed — buy'],
+ ['MG996R servo','Rotary diverter, four bin positions','Signal ← GPIO13, Rail B','"Servo — 1": confirm stock'],
+ ['White LED ring + 2 strips','Fixed, even light for every image','Logic MOSFET ← GPIO26','Listed (item 140)'],
+ ['12 V adapter + 3 buck converters','Rails A, B, C','Common ground','Listed (item 56); check ratings'],
+ ['Buzzer (optional)','Jam or batch-done alert','GPIO21 via transistor','Listed (item 131)']];
+const DIMS=[['Overall, L × W × H','≈ 890 × 590 × 500 mm'],['Tomato size it is built for','52–64 mm diameter'],['Hopper','200 × 200 mm top, floor 16°, holds ~9'],['Star wheel','6 pockets, Ø190 mm, 84 mm wide; housing Ø208 mm'],['Gravity chute','20°, ≈150 mm long, 96 mm inside width'],['Inspection rollers','Ø32 × 158 mm, 50 mm centres, 3° downhill'],['Camera height','≈150 mm above tomato centre (view ≈185 × 140 mm)'],['Stopper flap','60 × 67 mm, 34 mm past the camera axis'],['Diverter','Ø100 cup + 155 mm channel at 11°, swings ±67.5°'],['Bins','130 × 120 × 85 mm, on a 230 mm radius, 45° apart']];
+const FIXES=[
+ ['Pusher paddles could not reach the tomato: a 118 mm paddle swinging 43° stops 24 mm short of the belt centre, where the tomato rides.','One MG996R rotary diverter. Its channel is turned to the right bin before the tomato is released.'],
+ ['Servo horns were not connected to the paddle pivots (46 mm apart).','The diverter sits on the servo shaft, with a turntable bearing taking the weight.'],
+ ['Sorting relied on hitting a moving tomato at the right moment, with no sensor after the camera to know where it was.','Decide → aim → release. The tomato only moves once its path is set, so no timing is needed.'],
+ ['Two belts with no drive motor and a missing pulley at one end of each. Not in the parts list, and the overview chose a gravity chute over a conveyor.','No belts. Gravity moves the tomato: chute 20°, rollers 3°, diverter channel 11°.'],
+ ['No dwell under the camera: the tomato drifted 200 mm along rollers that cannot push it, and one fixed camera would need an 86° view to see all four frames (Pi Camera v2: 62°).','The stopper holds the tomato on the camera axis; all four views are taken from one spot.'],
+ ['Blocked hand-off: the tomato had to climb 9 mm from belt to rollers, and the roller drive housing sat in its path at the entry.','The chute delivers it 8 mm above the cradle; the drive is moved underneath.'],
+ ['Roller motor shaft at 90° to the roller shafts, connected to nothing.','N25 parallel under roller A with a 3:1 GT2 belt; roller B idles, as the overview describes.'],
+ ['N25 at 550 RPM, driven directly, would spin a 60 mm tomato about 5 times a second: blurred frames, bouncing fruit.','3:1 belt plus about 35% PWM: tomato ≈30 rpm, one turn per 2 s, one frame every 0.5 s.'],
+ ['Sized for 33 mm cherry tomatoes; star-wheel pockets about 35 mm.','Sized for 52–64 mm tomatoes.'],
+ ['Star-wheel tips dipped 1.5 mm into the belt. The stopper plate overlapped the star wheel both open and closed, and did not cover the hopper outlet.','The star wheel meters the hopper by itself. The stopper moved to the inspection cradle, where it holds the tomato.'],
+ ['Nine actuators needed, four with no motor drawn; four servos against one in the parts list.','Four actuators: N25 and one servo from the list, plus an SG90 and a 28BYJ-48 (both low-cost).'],
+ ['1.26 m long — not a compact tabletop unit.','About 0.89 × 0.59 m, 0.5 m tall.'],
+ ['No safe default.','No release without a decision; the diverter parks at Bin 4, Uncertain.']];
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+$('#hwRows').innerHTML=HW.map(r=>`<tr><td><b>${esc(r[0])}</b><div class="src ${/buy|confirm/.test(r[3])?'buy':''}">${esc(r[3])}</div></td><td>${esc(r[1])}</td><td>${esc(r[2])}</td></tr>`).join('');
+$('#dimRows').innerHTML=DIMS.map(r=>`<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td></tr>`).join('');
+$('#fixRows').innerHTML=FIXES.map(r=>`<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td></tr>`).join('');
+$('#states').innerHTML=STATES.map(s=>`<li data-s="${s[0]}">${s[1]}</li>`).join('');
+$('#binChips').innerHTML=BINS.map((b,i)=>`<div class="bin"><i class="dot" style="background:${b.css}"></i><span>Bin ${b.n}<br>${b.name}</span><b id="c${i}">0</b></div>`).join('');
+$('#views').innerHTML=[0,1,2,3].map(k=>`<figure id="vf${k}"><canvas width="160" height="120" id="vc${k}"></canvas><figcaption>View ${k+1}</figcaption>${['F','S','R'].map((l,j)=>`<div class="bar"><span>${l}</span><i><u id="b${k}${j}" style="width:0;background:${['var(--fresh)','var(--use)','var(--dmg)'][j]}"></u></i><em id="p${k}${j}">–</em></div>`).join('')}</figure>`).join('');
+
+/* tabs */
+function showTab(id){$$('.tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===id));$$('.panel').forEach(p=>p.hidden=p.dataset.panel!==id);try{localStorage.setItem('sortez-tab',id)}catch(e){}}
+$$('.tabs button').forEach(b=>b.addEventListener('click',()=>showTab(b.dataset.tab)));
+try{const t=localStorage.getItem('sortez-tab');if(t&&$(`[data-tab="${t}"]`))showTab(t)}catch(e){}
+$('#copyCode').addEventListener('click',async e=>{try{await navigator.clipboard.writeText($('#code').textContent);e.target.textContent='Copied'}catch(err){e.target.textContent='Select and copy'}setTimeout(()=>e.target.textContent='Copy',1600)});
+
+if(!window.THREE||!THREE.OrbitControls){$('#vp').insertAdjacentHTML('beforeend','<p class="nogl">The 3D library could not load. Check the connection and reload.</p>');return}
+
+/* ---------- machine geometry (mm, Y up, flow along +X) ---------- */
+const RR=16,HS=25,RX0=252,RX1=410,RY0=184.4,RSL=Math.tan(3*DEG);
+const axisY=x=>RY0-(x-RX0)*RSL;
+const cradleY=(x,r)=>axisY(x)+Math.sqrt((RR+r)**2-HS*HS);
+const CAMX=330,STOPX=364;
+const SWX=150,SWY=376,VANE=91,HUB=22;
+const CHX0=104,CHX1=244,CHT=Math.tan(20*DEG),chuteY=x=>200+(CHX1-x)*CHT;
+const DX=470,CUPY=148,LIP=185,DSL=Math.tan(11*DEG),divFloor=rp=>rp<30?CUPY:CUPY-(rp-30)*DSL;
+const BR=230,BW=130,BD=120,BH=85;
+const hopY=x=>431-(x+110)*0.2937;
+
+const vp=$('#vp');
+let renderer;
+try{renderer=new THREE.WebGLRenderer({antialias:true})}catch(e){vp.insertAdjacentHTML('beforeend','<p class="nogl">This simulation needs WebGL, which is turned off in this browser.</p>');return}
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.shadowMap.autoUpdate=false;
+vp.prepend(renderer.domElement);
+const scene=new THREE.Scene();
+const cam=new THREE.PerspectiveCamera(36,1,5,9000);
+const controls=new THREE.OrbitControls(cam,renderer.domElement);
+controls.enableDamping=true;controls.dampingFactor=.08;controls.minDistance=160;controls.maxDistance=3600;controls.maxPolarAngle=88*DEG;
+
+scene.add(new THREE.HemisphereLight(0xffffff,0x8a8074,.72));
+const key=new THREE.DirectionalLight(0xffffff,.82);key.position.set(700,1500,900);key.target.position.set(320,0,0);key.castShadow=true;
+key.shadow.mapSize.set(2048,2048);Object.assign(key.shadow.camera,{left:-760,right:760,top:760,bottom:-760,near:200,far:3200});key.shadow.bias=-.0004;
+scene.add(key,key.target);
+const fill=new THREE.DirectionalLight(0xfff4e6,.28);fill.position.set(-900,500,-500);scene.add(fill);
+
+const floorMat=new THREE.MeshStandardMaterial({color:0xddd4c5,roughness:.95});
+const floor=new THREE.Mesh(new THREE.PlaneGeometry(5000,4000),floorMat);floor.rotation.x=-Math.PI/2;floor.position.set(320,0,0);floor.receiveShadow=true;scene.add(floor);
+const grid=new THREE.GridHelper(2400,48,0x000000,0x000000);grid.material.transparent=true;grid.material.opacity=.07;grid.position.set(320,.4,0);scene.add(grid);
+
+const M=(c,o={})=>new THREE.MeshStandardMaterial(Object.assign({color:c,roughness:.6,metalness:.05},o));
+const mat={alu:M(0xc5c9ce,{metalness:.55,roughness:.38}),dark:M(0x4a4f57,{metalness:.35,roughness:.5}),ply:M(0xd2b083,{roughness:.85}),
+ wheel:M(0xf2f1ec,{roughness:.5}),foam:M(0x3a3f48,{roughness:.95}),hdpe:M(0xf2f1ec,{roughness:.5}),
+ acr:M(0xd9e6ee,{transparent:true,opacity:.2,roughness:.08,metalness:0,depthWrite:false,side:THREE.DoubleSide}),
+ hood:M(0x242628,{roughness:.9,side:THREE.DoubleSide}),glass:M(0x242628,{transparent:true,opacity:.14,depthWrite:false,side:THREE.DoubleSide}),
+ sleeve:M(0xbfc4c9,{roughness:.9}),stripe:M(0x7b828a,{roughness:.9}),bgp:M(0xe8e7e2,{roughness:1}),
+ pi:M(0x1f7a45,{roughness:.55}),pcb:M(0x2a6e4a,{roughness:.55}),red:M(0xb3261e),blue:M(0x2554c7),black:M(0x18181b,{roughness:.45}),
+ chute:M(0xf2f1ec,{roughness:.5}),stop:M(0x30343b),div:M(0xf2f1ec,{roughness:.45,side:THREE.DoubleSide}),ir:M(0x1f3a93),
+ accent:M(0xd63b22,{roughness:.5}),led:new THREE.MeshStandardMaterial({color:0xfff4dc,emissive:0xfff1cf,emissiveIntensity:.15,roughness:.4})};
+const edgeMat=new THREE.LineBasicMaterial({color:0x7f95a3,transparent:true,opacity:.75});
+const root=new THREE.Group();scene.add(root);
+const parts=[];
+function add(geo,m,x,y,z,parent=root,o={}){const me=new THREE.Mesh(geo,m);me.position.set(x,y,z);me.castShadow=o.cast!==false;me.receiveShadow=true;parent.add(me);if(o.exp!==false)parts.push(me);return me}
+const B=(w,h,d)=>new THREE.BoxGeometry(w,h,d);
+function C(r1,r2,h,axis='y',seg=28,open=false,ts=0,tl=TAU){const g=new THREE.CylinderGeometry(r1,r2,h,seg,1,open,ts,tl);if(axis==='x')g.rotateZ(Math.PI/2);if(axis==='z')g.rotateX(Math.PI/2);return g}
+function poly(pts,m){const g=new THREE.BufferGeometry(),v=[];for(let i=1;i<pts.length-1;i++)v.push(...pts[0],...pts[i],...pts[i+1]);g.setAttribute('position',new THREE.Float32BufferAttribute(v,3));g.computeVertexNormals();const me=add(g,m,0,0,0,root,{cast:false});root.add(new THREE.LineSegments(new THREE.EdgesGeometry(g),edgeMat));return me}
+
+/* base plate */
+add(B(650,10,320),mat.ply,195,5,0);
+
+/* hopper (clear acrylic), floor slopes into the star-wheel window */
+const hA=[-110,431],hB=[46.4,385.1],hC=[90.35,461.2],hD=[90.35,496],hE=[-110,496];
+for(const s of[-1,1])poly([[hA[0],hA[1],100*s],[hB[0],hB[1],44*s],[hC[0],hC[1],44*s],[hD[0],hD[1],44*s],[hE[0],hE[1],100*s]],mat.acr);
+poly([[hA[0],hA[1],-100],[hA[0],hA[1],100],[hB[0],hB[1],44],[hB[0],hB[1],-44]],mat.acr);
+poly([[-110,431,-100],[-110,496,-100],[-110,496,100],[-110,431,100]],mat.acr);
+poly([[90.35,461.2,-44],[90.35,496,-44],[90.35,496,44],[90.35,461.2,44]],mat.acr);
+for(const s of[-1,1])add(B(16,416,16),mat.alu,-95,218,85*s);
+
+/* star wheel + housing + stepper */
+const wheel=new THREE.Group();wheel.position.set(SWX,SWY,0);root.add(wheel);
+add(C(HUB,HUB,84,'z'),mat.wheel,0,0,0,wheel);
+for(let j=0;j<6;j++){const a=j*60*DEG,m=(HUB+VANE)/2;const v=add(B(VANE-HUB,5,84),mat.wheel,Math.cos(a)*m,Math.sin(a)*m,0,wheel);v.rotation.z=a;add(C(4.5,4.5,84,'z',12),mat.foam,Math.cos(a)*VANE,Math.sin(a)*VANE,0,wheel)}
+add(C(4,4,150,'z',12),mat.alu,SWX,SWY,0);
+for(const s of[-1,1]){add(C(104,104,3,'z',48),mat.acr,SWX,SWY,45.5*s,root,{cast:false});add(B(20,366,20),mat.alu,SWX,193,62*s)}
+add(C(104,104,88,'z',40,true,50*DEG,165*DEG),mat.acr,SWX,SWY,0,root,{cast:false});
+add(C(104,104,88,'z',16,true,265*DEG,60*DEG),mat.acr,SWX,SWY,0,root,{cast:false});
+add(C(14,14,19,'z'),mat.alu,SWX,SWY,-82);add(C(14,14,4,'z'),mat.blue,SWX,SWY-2,-93.5);add(B(42,7,2),mat.alu,SWX,SWY+8,-73);
+
+/* gravity chute (20°) with foam landing pad */
+const chute=new THREE.Group(),chL=(CHX1-CHX0)/Math.cos(20*DEG),cmx=(CHX0+CHX1)/2;
+chute.position.set(cmx,chuteY(cmx),0);chute.rotation.z=-20*DEG;root.add(chute);
+add(B(chL,4,102),mat.chute,0,-2,0,chute);for(const s of[-1,1])add(B(chL,40,3),mat.chute,0,20,49.5*s,chute);
+add(B(46,1,94),mat.foam,(SWX-cmx)/Math.cos(20*DEG),.5,0,chute);
+
+/* inspection rollers (3° downhill), roller A driven */
+const rollerSpins=[],rL=RX1-RX0,rmx=(RX0+RX1)/2;
+for(const z of[-HS,HS]){const g=new THREE.Group();g.position.set(rmx,axisY(rmx),z);g.rotation.z=-3*DEG;root.add(g);const sp=new THREE.Group();g.add(sp);
+ add(C(RR,RR,rL,'x',28),mat.sleeve,0,0,0,sp);for(const a of[0,Math.PI/2,Math.PI,1.5*Math.PI]){const st=add(B(rL-6,1.4,4),mat.stripe,0,Math.cos(a)*(RR+.2),Math.sin(a)*(RR+.2),sp,{exp:false});st.rotation.x=a}
+ if(z<0){add(C(4,4,210,'x',10),mat.alu,-12,0,0,g);add(C(15.3,15.3,8,'x',28),mat.alu,222-rmx,0,0,sp)}else add(C(4,4,186,'x',10),mat.alu,0,0,0,g);
+ rollerSpins.push(sp)}
+for(const x of[244,418]){for(const z of[-HS,HS])add(B(10,18,22),mat.dark,x,axisY(x),z);const by=axisY(x)-14;add(B(14,10,130),mat.alu,x,by,0);for(const s of[-1,1])add(B(16,by-5-10,16),mat.alu,x,(by-5+10)/2,58*s)}
+add(B(120,3,136),mat.bgp,331,158,0);
+/* N25 motor + 3:1 GT2 belt */
+add(C(12.5,12.5,30,'x'),mat.alu,181,130,-25);add(B(18,25,25),mat.dark,205,130,-25);add(C(5.1,5.1,8,'x',16),mat.alu,222,130,-25);add(C(1.5,1.5,10,'x',8),mat.alu,216,130,-25);
+add(B(16,108,16),mat.alu,205,64,-25);
+for(const s of[-1,1]){const bl=add(B(6,57,1.6),mat.black,222,158,-25+10.2*s);bl.rotation.x=10.3*DEG*s}
+
+/* light-shielded hood (front wall shown as glass), camera, LEDs */
+const hoodSolid=[add(B(122,222,4),mat.hood,331,279,-72,root,{cast:false}),add(B(130,6,152),mat.hood,331,393,0,root,{cast:false}),add(B(4,100,148),mat.hood,270,340,0,root,{cast:false}),add(B(4,100,148),mat.hood,392,340,0,root,{cast:false})];
+const hoodGlass=add(B(122,222,4),mat.glass,331,279,72,root,{cast:false});
+add(B(25,2,24),mat.pi,CAMX,386,0);add(B(8,6,8),mat.black,CAMX,382,0);add(C(3.5,3.5,4,'y',16),mat.black,CAMX,377,0);
+const ring=add(new THREE.TorusGeometry(24,3,8,40),mat.led,CAMX,382,0,root,{cast:false});ring.rotation.x=Math.PI/2;
+for(const s of[-1,1])add(B(90,6,3),mat.led,331,300,68.5*s,root,{cast:false});
+const ledLight=new THREE.PointLight(0xfff3dc,0,340,1.4);ledLight.position.set(CAMX,350,0);root.add(ledLight);
+/* IR sensor (FC-51 style) at the seat */
+add(B(32,14,1.6),mat.ir,CAMX,217,-63);add(B(8,8,10),mat.dark,CAMX,217,-69);
+add(C(2.5,2.5,6,'z',12),mat.black,CAMX-6,217,-60);add(C(2.5,2.5,6,'z',12),M(0xe9eef2),CAMX+6,217,-60);
+const irLedMat=new THREE.MeshBasicMaterial({color:0x550000});add(B(3,2,2),irLedMat,CAMX+12,222,-62,root,{cast:false});
+const beamMat=new THREE.MeshBasicMaterial({color:0xff3b2f,transparent:true,opacity:0});const beam=add(C(1.2,1.2,1,'z',8),beamMat,CAMX,217,-45,root,{cast:false,exp:false});
+/* stopper flap on SG90 */
+const stopG=new THREE.Group();stopG.position.set(STOPX+2,274,0);root.add(stopG);
+add(B(4,67,60),mat.stop,0,-33.5,0,stopG);add(B(3,56,54),mat.foam,-3.5,-36,0,stopG);
+add(C(2.5,2.5,44,'z',10),mat.alu,STOPX+2,274,-52);add(B(23,12,22.7),mat.blue,STOPX+2,274,-85.4);add(B(33,12,2.5),mat.blue,STOPX+2,274,-78);
+
+/* rotary diverter on MG996R */
+add(B(30,85,30),mat.alu,DX,52.5,0);add(B(41,43,20),mat.black,DX,116.5,0);add(C(42,42,6,'y',32),mat.alu,DX,141,0);
+const div=new THREE.Group();div.position.set(DX,0,0);root.add(div);
+add(C(50,36,26,'y',36,true,143*DEG,254*DEG),mat.div,0,CUPY+13,0,div);add(C(36,36,3,'y',32),mat.div,0,CUPY-1.5,0,div);
+const chan=new THREE.Group(),dcl=(LIP-30)/Math.cos(11*DEG),dmx=(30+LIP)/2;chan.position.set(dmx,divFloor(dmx),0);chan.rotation.z=-11*DEG;div.add(chan);
+add(B(dcl,3,80),mat.div,0,-1.5,0,chan);for(const s of[-1,1])add(B(dcl,26,3),mat.div,0,13,41.5*s,chan);add(B(4,27,86),mat.accent,dcl/2,13,0,chan);
+
+/* four bins on an arc */
+const binFill=[[],[],[],[]];
+BINS.forEach(b=>{const g=new THREE.Group(),a=b.ang*DEG;g.position.set(DX+BR*Math.cos(a),0,BR*Math.sin(a));g.rotation.y=-a;root.add(g);const m=M(b.col,{roughness:.62});
+ add(B(BD,4,BW),m,0,2,0,g);add(B(4,BH,BW),m,-BD/2+2,BH/2,0,g);add(B(4,BH,BW),m,BD/2-2,BH/2,0,g);for(const s of[-1,1])add(B(BD,BH,4),m,0,BH/2,(BW/2-2)*s,g);add(B(BD-8,2,BW-8),mat.foam,0,5,0,g)});
+
+/* electronics bay */
+add(B(190,4,66),mat.dark,345,12,-117);for(const z of[-150,-84])add(B(190,26,2),mat.dark,345,27,z);for(const x of[250,440])add(B(2,26,66),mat.dark,x,27,-117);
+add(B(85,1.6,56),mat.pi,292,15,-117);add(B(15,3,15),mat.alu,282,17.5,-117);add(B(17,14,13),mat.alu,328,22,-104);add(B(17,16,15),mat.alu,328,23,-122);add(B(17,14,13),mat.alu,328,22,-140);
+add(B(43,1.6,43),mat.red,365,15,-117);add(B(23,22,15),mat.black,365,27,-131);
+add(B(35,1.6,32),mat.pcb,412,15,-134);add(B(43,1.6,21),mat.blue,412,15,-100);add(B(10,8,10),mat.alu,405,19,-100);
+
+/* glowable part materials, per controller state */
+const GLOW={FEED:[mat.wheel],DETECT:[mat.ir],SCAN:[mat.sleeve],CLASSIFY:[mat.pi],AIM:[mat.div],RELEASE:[mat.stop],LOG:[]};
+const glowMats=[mat.wheel,mat.ir,mat.sleeve,mat.pi,mat.div,mat.stop,mat.chute];
+glowMats.forEach(m=>{m.emissive=new THREE.Color(0xd63b22);m.emissiveIntensity=0});
+
+/* ---------- labels and dimensions ---------- */
+const LBL=[[1,'Hopper',[-20,520,0]],[2,'Star wheel + stepper',[150,505,-60]],[3,'Gravity chute',[180,280,60]],[4,'IR sensor',[300,300,-74]],[5,'Rollers + N25 motor',[262,150,70]],
+ [6,'Stopper (SG90)',[372,330,-90]],[7,'Pi camera + LED hood',[330,418,0]],[8,'Rotary diverter (MG996R)',[470,205,52]],[10,'Electronics bay',[345,70,-117]]];
+BINS.forEach((b,i)=>LBL.push([9,`Bin ${b.n} ${b.name}`,[DX+(BR+20)*Math.cos(b.ang*DEG),BH+28,(BR+20)*Math.sin(b.ang*DEG)]]));
+const labelsEl=$('#labels'),labels=LBL.map(([n,t,p])=>{const el=document.createElement('div');el.className='lb';el.innerHTML=`<i>${n}</i><span>${esc(t)}</span>`;labelsEl.appendChild(el);return{n,el,pos:new THREE.Vector3(...p)}});
+const dimMat=new THREE.LineBasicMaterial({color:0x8a8378});const dims=new THREE.Group();scene.add(dims);
+function dimLine(a,b,text,lp){const g=new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(...a),new THREE.Vector3(...b)]);dims.add(new THREE.Line(g,dimMat));const el=document.createElement('div');el.className='lb dim';el.textContent=text;labelsEl.appendChild(el);labels.push({n:0,el,pos:new THREE.Vector3(...lp),dim:true})}
+dimLine([-130,1,340],[763,1,340],'≈ 890 mm',[316,8,350]);dimLine([800,1,-293],[800,1,293],'≈ 590 mm',[820,8,0]);dimLine([-150,0,-120],[-150,500,-120],'≈ 500 mm',[-160,250,-120]);
+let labelsOn=true;
+
+/* ---------- tomatoes ---------- */
+const GR={fresh:{base:'#c62a1b',top:'#dc4a2b',rough:.3,bs:.02,temp:1},slight:{base:'#c43a1f',top:'#d8512e',rough:.38,bs:.05,temp:1},
+ rotten:{base:'#8c2c19',top:'#9a3a21',rough:.72,bs:.25,temp:1},odd:{base:'#d6672b',top:'#b29a3a',rough:.42,bs:.2,temp:4}};
+const leafGeo=B(11,1,3.2),stemGeo=C(1.3,1.8,6,'y',8);
+function spotDir(){const s=Math.random()<.5?-1:1,z=rnd(.86,.97)*s,t=rnd(0,TAU),q=Math.sqrt(1-z*z);return new THREE.Vector3(q*Math.cos(t),q*Math.sin(t),z)}
+function paintSpot(g,W,H,s){const d=s.dir,th=Math.acos(THREE.MathUtils.clamp(d.y,-1,1)),ph=(Math.atan2(d.z,-d.x)+TAU)%TAU;const u=ph/TAU*W,v=th/Math.PI*H,ry=s.size/Math.PI*H,sx=(s.size/TAU*W)/Math.max(.35,Math.sin(th))/ry;
+ for(const off of[-W,0,W]){g.save();g.translate(u+off,v);g.scale(sx,1);const gr=g.createRadialGradient(0,0,0,0,0,ry);
+  if(s.kind==='soft'){gr.addColorStop(0,'rgba(88,44,18,.95)');gr.addColorStop(.55,'rgba(118,58,24,.7)');gr.addColorStop(1,'rgba(150,60,30,0)')}
+  else if(s.kind==='rot'){gr.addColorStop(0,'rgba(26,15,9,1)');gr.addColorStop(.55,'rgba(48,28,15,.96)');gr.addColorStop(.82,'rgba(100,84,40,.6)');gr.addColorStop(1,'rgba(100,84,40,0)')}
+  else{gr.addColorStop(0,'rgba(146,168,62,.85)');gr.addColorStop(1,'rgba(146,168,62,0)')}
+  g.fillStyle=gr;g.beginPath();g.arc(0,0,ry,0,TAU);g.fill();
+  if(s.kind==='rot'){g.fillStyle='rgba(226,222,204,.85)';for(let i=0;i<34;i++){const a=rnd(0,TAU),rr=Math.sqrt(Math.random())*ry*.6;g.beginPath();g.arc(Math.cos(a)*rr,Math.sin(a)*rr,rnd(.8,2.2),0,TAU);g.fill()}}
+  if(s.kind==='soft'){g.strokeStyle='rgba(60,25,10,.35)';g.lineWidth=1.2;g.beginPath();g.arc(0,0,ry*.62,0,TAU);g.stroke()}
+  g.restore()}}
+let tid=0;
+function makeTomato(grade){
+ const cfg=GR[grade],r=rnd(27,31.5),spots=[];
+ if(grade==='slight')spots.push({dir:spotDir(),size:rnd(.3,.38),sev:.55,kind:'soft'});
+ if(grade==='rotten'){const d1=spotDir();spots.push({dir:d1,size:rnd(.45,.55),sev:.9,kind:'rot'});const d2=new THREE.Vector3(rnd(-.25,.25),rnd(-.3,.3),-Math.sign(d1.z)*.92).normalize();spots.push({dir:d2,size:rnd(.33,.42),sev:.85,kind:'rot'})}
+ if(grade==='odd')for(let i=0;i<3;i++)spots.push({dir:new THREE.Vector3(rnd(-1,1),rnd(-.3,1),rnd(-1,1)).normalize(),size:rnd(.38,.52),sev:.08,kind:'green'});
+ const W=512,H=256,c=document.createElement('canvas');c.width=W;c.height=H;const g=c.getContext('2d');
+ const gr=g.createLinearGradient(0,0,0,H);gr.addColorStop(0,cfg.top);gr.addColorStop(.42,cfg.base);gr.addColorStop(1,cfg.base);g.fillStyle=gr;g.fillRect(0,0,W,H);
+ for(let i=0;i<260;i++){g.fillStyle=`rgba(255,214,170,${rnd(.03,.08)})`;g.beginPath();g.arc(rnd(0,W),rnd(0,H),rnd(.6,1.6),0,TAU);g.fill()}
+ if(grade==='rotten')for(let i=0;i<9;i++){g.fillStyle=`rgba(40,18,10,${rnd(.12,.25)})`;g.beginPath();g.ellipse(rnd(0,W),rnd(40,H-30),rnd(12,30),rnd(8,18),0,0,TAU);g.fill()}
+ for(const s of spots)paintSpot(g,W,H,s);
+ const geo=new THREE.SphereGeometry(r,36,24),p=geo.attributes.position,v=new THREE.Vector3();
+ for(let i=0;i<p.count;i++){v.fromBufferAttribute(p,i);const az=Math.atan2(v.z,v.x),h=Math.hypot(v.x,v.z)/r,k=1+.028*Math.cos(az*6)*h*h;v.x*=k;v.z*=k;v.y*=.93;if(v.y>r*.8)v.y-=(v.y-r*.8)*.6;p.setXYZ(i,v.x,v.y,v.z)}
+ geo.computeVertexNormals();
+ const grp=new THREE.Group();const body=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({map:new THREE.CanvasTexture(c),roughness:cfg.rough,metalness:0}));body.castShadow=true;body.receiveShadow=true;grp.add(body);
+ const cm=M(grade==='rotten'?0x5a4a2a:0x3d7a2a,{roughness:.7});
+ for(let k=0;k<5;k++){const a=k*TAU/5,lf=new THREE.Mesh(leafGeo,cm);lf.position.set(Math.cos(a)*5,r*.86,Math.sin(a)*5);lf.rotation.set(0,-a,-.25);grp.add(lf)}
+ const st=new THREE.Mesh(stemGeo,cm);st.position.y=r*.86+3;grp.add(st);
+ grp.rotation.z=rnd(0,TAU);
+ const t={id:++tid,grade,r,g:grp,spots,bs:cfg.bs,temp:cfg.temp,st:'queue',p:new THREE.Vector3(),v:new THREE.Vector3(),s:0,u:0,spin:0,views:[],res:null};
+ root.add(grp);return t}
+const tomatoes=[],queue=[],pockets=[null,null,null,null,null,null];
+const SLOTS=[[20,0,0],[-38,-30,0],[-38,30,0],[-92,-60,0],[-92,0,0],[-92,60,0],[-65,-30,1],[-65,30,1],[-12,0,1]];
+const slotPos=(i,r)=>{const s=SLOTS[Math.min(i,8)];return new THREE.Vector3(s[0],hopY(s[0])+r*1.043+s[2]*50,s[1])};
+function addTomato(grade){if(queue.length>=9){say('Hopper full — about 9 tomatoes fit.');return false}const t=makeTomato(grade);t.slot=queue.length;t.p.copy(slotPos(t.slot,t.r));t.p.y+=140;tomatoes.push(t);queue.push(t);t.g.position.copy(t.p);return true}
+const BATCH=['fresh','slight','fresh','rotten','odd','fresh','slight','rotten'];
+
+/* ---------- actuators ---------- */
+const wheelS={a:0,t:0},stopS={a:0,t:0},divS={a:BINS[HOME].ang*DEG,t:BINS[HOME].ang*DEG};
+let motorOn=false,ledLvl=0,ledT=0,irWas=false;
+const wheelMoving=()=>wheelS.a<wheelS.t-1e-6;
+const pocketAng=j=>wheelS.a+Math.PI/6+j*Math.PI/3;
+const pocketPos=(j,r)=>{const a=pocketAng(j),d=2*(r+2.5);return new THREE.Vector3(SWX+d*Math.cos(a),SWY+d*Math.sin(a),0)};
+const qZ=new THREE.Vector3(0,0,1),qX=new THREE.Vector3(1,0,0),tmpQ=new THREE.Quaternion(),rAx=new THREE.Vector3();
+const roll=(t,axis,ang)=>{tmpQ.setFromAxisAngle(axis,ang);t.g.quaternion.premultiply(tmpQ)};
+function actuators(dt){
+ if(wheelMoving()){const d=Math.min((Math.PI/3)/.9*dt,wheelS.t-wheelS.a);wheelS.a+=d;for(const t of tomatoes)if(t.st==='pocket')roll(t,qZ,d)}
+ wheel.rotation.z=wheelS.a;
+ const sd=stopS.t-stopS.a;stopS.a+=Math.sign(sd)*Math.min(Math.abs(sd),340*DEG*dt);stopG.rotation.z=stopS.a;
+ const dd=divS.t-divS.a;divS.a+=Math.sign(dd)*Math.min(Math.abs(dd),250*DEG*dt);div.rotation.y=-divS.a;
+ if(motorOn){const w=Math.PI*dt;for(const sp of rollerSpins)sp.rotation.x-=w*30/RR}
+ ledLvl+=(ledT-ledLvl)*Math.min(1,dt*10);mat.led.emissiveIntensity=.15+1.7*ledLvl;ledLight.intensity=1.4*ledLvl;
+ const seat=tomatoes.find(t=>['roll','seated','exit'].includes(t.st)&&Math.abs(t.p.x-CAMX)<t.r*.8);
+ irLedMat.color.setHex(seat?0xff2a1a:0x550000);
+ if(seat){beamMat.opacity=.55;const len=63-3-seat.r;beam.scale.set(1,1,len);beam.position.z=-60+len/2}else beamMat.opacity=0;
+ return!!seat}
+
+/* ---------- tomato motion ---------- */
+function binSlot(t,k){const list=binFill[k],n=t.binN=(list.n=(list.n||0)+1)-1,idx=n%7;const old=list[idx];if(old){root.remove(old.g);old.g.children[0].material.map.dispose();const i=tomatoes.indexOf(old);if(i>=0)tomatoes.splice(i,1)}list[idx]=t;
+ const L=[[-27,-30,0],[27,-30,0],[-27,30,0],[27,30,0],[0,-16,1],[0,16,1],[-14,0,2]][idx],a=BINS[k].ang*DEG,c=Math.cos(a),s=Math.sin(a);
+ const lx=L[0],lz=L[1];return new THREE.Vector3(DX+BR*c+lx*c-lz*s,6+t.r*.93+L[2]*44,BR*s+lx*s+lz*c)}
+function move(t,dt){
+ switch(t.st){
+  case 'queue':t.p.lerp(slotPos(t.slot,t.r),1-Math.exp(-dt*5));break;
+  case 'toPocket':{t.u=Math.min(1,t.u+dt/.42);const e=t.u*t.u*(3-2*t.u);t.p.lerpVectors(t.p0,pocketPos(t.pocket,t.r),e);t.p.y+=Math.sin(t.u*Math.PI)*6;if(t.u>=1)t.st='pocket';break}
+  case 'pocket':{t.p.copy(pocketPos(t.pocket,t.r));const a=((pocketAng(t.pocket)%TAU)+TAU)%TAU;if(a>=255*DEG&&a<330*DEG){pockets[t.pocket]=null;t.st='fall';t.v.set(60,-20,0)}break}
+  case 'fall':{t.v.y-=G*dt;t.p.addScaledVector(t.v,dt);const fy=chuteY(t.p.x)+t.r*1.064;if(t.p.y<=fy){t.p.y=fy;t.st='chute';t.s=60}break}
+  case 'chute':{t.s=Math.min(t.s+1500*dt,400);t.p.x+=t.s*Math.cos(20*DEG)*dt;t.p.y=chuteY(t.p.x)+t.r*1.064;t.p.z*=Math.exp(-dt*8);roll(t,qZ,-t.s*dt/t.r);if(t.p.x>=CHX1)t.st='roll';break}
+  case 'roll':{t.s=Math.max(140,t.s-800*dt);t.p.x+=t.s*dt;const cy=cradleY(t.p.x,t.r);t.p.y=cy+(t.p.y-cy)*Math.exp(-dt*22);roll(t,qZ,-t.s*dt/(t.r*.85));const xs=STOPX-1-t.r;if(t.p.x>=xs){t.p.x=xs;t.st='seated'}break}
+  case 'seated':{const cy=cradleY(t.p.x,t.r);t.p.y=cy+(t.p.y-cy)*Math.exp(-dt*22);if(motorOn){const w=Math.PI*dt;roll(t,qX,w);t.spin+=w}break}
+  case 'exit':{t.s=Math.min(t.s+520*dt,230);t.p.x+=t.s*dt;t.p.y=cradleY(t.p.x,t.r);roll(t,qZ,-t.s*dt/(t.r*.85));if(t.p.x>=RX1+t.r*.3){t.st='drop';t.u=0;t.p0=t.p.clone()}break}
+  case 'drop':{t.u=Math.min(1,t.u+dt/.26);t.p.x=THREE.MathUtils.lerp(t.p0.x,DX+6,t.u);t.p.y=t.p0.y-(t.p0.y-(CUPY+t.r))*t.u*t.u;roll(t,qZ,-dt*5);if(t.u>=1){t.st='chan';t.rp=6;t.s=40;t.phi=divS.a}break}
+  case 'chan':{t.s=Math.min(t.s+1300*dt,480);t.rp+=t.s*dt;const c=Math.cos(t.phi),s=Math.sin(t.phi);t.p.set(DX+t.rp*c,divFloor(t.rp)+t.r*(t.rp<30?1:1.019),t.rp*s);rAx.set(s,0,-c);roll(t,rAx,t.s*dt/t.r);
+   if(t.rp>=LIP){t.st='bin';t.u=0;t.p0=t.p.clone();t.p1=binSlot(t,t.res.bin)}break}
+  case 'bin':{t.u=Math.min(1,t.u+dt/.34);t.p.x=THREE.MathUtils.lerp(t.p0.x,t.p1.x,t.u);t.p.z=THREE.MathUtils.lerp(t.p0.z,t.p1.z,t.u);t.p.y=t.p0.y-(t.p0.y-t.p1.y)*t.u*t.u;rAx.set(Math.sin(t.phi),0,-Math.cos(t.phi));roll(t,rAx,dt*6*(1-t.u));if(t.u>=1)t.st='done';break}
+ }
+ t.g.position.copy(t.p)}
+function fillPocket(){
+ if(wheelMoving()||!queue.length||tomatoes.some(t=>t.st==='toPocket'))return;
+ for(let j=0;j<6;j++){const a=((pocketAng(j)%TAU)+TAU)%TAU;if(Math.abs(a-150*DEG)<.02&&!pockets[j]){const t=queue.shift();queue.forEach((q,i)=>q.slot=i);pockets[j]=t;t.pocket=j;t.st='toPocket';t.u=0;t.p0=t.p.clone();return}}}
+
+/* ---------- Pi camera ---------- */
+const piCam=new THREE.PerspectiveCamera(48.8,4/3,10,700);piCam.position.set(CAMX,374.5,0);piCam.up.set(0,0,-1);piCam.lookAt(CAMX,0,0);
+const PW=320,PH=240,rt=new THREE.WebGLRenderTarget(PW,PH),pix=new Uint8Array(PW*PH*4);
+const off=document.createElement('canvas');off.width=PW;off.height=PH;const offC=off.getContext('2d'),img=offC.createImageData(PW,PH);
+const liveCs=[$('#piInset'),$('#piLive')].map(c=>c.getContext('2d'));
+function renderPi(){labelsEl.style.visibility='hidden';const hv=hoodGlass.visible;hoodGlass.visible=false;renderer.setRenderTarget(rt);renderer.render(scene,piCam);renderer.readRenderTargetPixels(rt,0,0,PW,PH,pix);renderer.setRenderTarget(null);hoodGlass.visible=hv;labelsEl.style.visibility='';
+ for(let y=0;y<PH;y++)img.data.set(pix.subarray((PH-1-y)*PW*4,(PH-y)*PW*4),y*PW*4);offC.putImageData(img,0,0)}
+function roiOf(t){const v=t.p.clone().project(piCam),dist=piCam.position.y-t.p.y,rp=t.r/(dist*Math.tan(24.4*DEG))*PH/2*1.12;return[(v.x+1)/2*PW,(1-v.y)/2*PH,rp]}
+function drawFeed(ctx,t,rec){ctx.drawImage(off,0,0,ctx.canvas.width,ctx.canvas.height);const k=ctx.canvas.width/PW;
+ if(t){const[x,y,r]=roiOf(t);ctx.strokeStyle='#39d353';ctx.lineWidth=2;ctx.strokeRect((x-r)*k,(y-r)*k,2*r*k,2*r*k)}
+ if(rec){ctx.fillStyle='#ff3b2f';ctx.beginPath();ctx.arc(14*k,14*k,5*k,0,TAU);ctx.fill();ctx.fillStyle='#fff';ctx.font=`600 ${13*k}px Barlow, sans-serif`;ctx.fillText(rec,24*k,19*k)}}
+
+/* ---------- simulated classifier (stand-in for the CNN) ---------- */
+function viewProbs(t){let s=t.bs;for(const sp of t.spots){const d=sp.dir.clone().applyQuaternion(t.g.quaternion);s+=sp.sev*Math.min(1.4,(sp.size/.45)**2)*THREE.MathUtils.smoothstep(d.y,.15,.75)}
+ s=Math.min(1.2,s+rnd(-.03,.03));const l=[0,.35,.8].map(c=>-((s-c)**2)/(2*.16*.16)/t.temp+rnd(-.12,.12)),mx=Math.max(...l),e=l.map(x=>Math.exp(x-mx)),sum=e[0]+e[1]+e[2];return e.map(x=>x/sum)}
+function capture(t,k){renderPi();const c=$('#vc'+k).getContext('2d');c.drawImage(off,0,0,160,120);const[x,y,r]=roiOf(t);c.strokeStyle='#39d353';c.lineWidth=2;c.strokeRect((x-r)/2,(y-r)/2,r,r);
+ const p=t.views[k]=viewProbs(t);p.forEach((v,j)=>{$(`#b${k}${j}`).style.width=(v*100).toFixed(0)+'%';$(`#p${k}${j}`).textContent=(v*100).toFixed(0)});flash=.18}
+function clearViews(){for(let k=0;k<4;k++){const c=$('#vc'+k).getContext('2d');c.clearRect(0,0,160,120);for(let j=0;j<3;j++){$(`#b${k}${j}`).style.width='0';$(`#p${k}${j}`).textContent='–'}$('#vf'+k).classList.remove('worst')}}
+const pct=v=>Math.round(v*100)+'%';
+function decide(t){const V=t.views,w=V.reduce((b,p,i)=>p[1]+2*p[2]>V[b][1]+2*V[b][2]?i:b,0),mean=[0,1,2].map(j=>V.reduce((s,p)=>s+p[j],0)/4),q=[0,1,2].map(j=>.6*V[w][j]+.4*mean[j]);
+ const srt=[...q].sort((a,b)=>b-a),top=q.indexOf(srt[0]),score=Math.round(100*q[0]+50*q[1]);let bin=top,why;
+ if(srt[0]<.55||srt[0]-srt[1]<.12){bin=3;why=`Deciding view ${w+1} is only ${pct(srt[0])} sure, with a lead of ${Math.round((srt[0]-srt[1])*100)} points — too close to call, so a person checks it.`}
+ else if(top===0)why=`All four views look clean; even the worst view is ${pct(V[w][0])} fresh.`;
+ else if(top===1)why=`View ${w+1} shows a soft spot (${pct(V[w][1])} slightly rotten). The other sides look fine, but the worst view decides.`;
+ else why=`View ${w+1} shows rot (${pct(V[w][2])} visibly rotten).`;
+ t.res={q,score,bin,w,why};return t.res}
+function showResult(t){const r=t.res,b=BINS[r.bin];$('#rScore').innerHTML=`${r.score}<small>/100</small>`;$('#rCat').innerHTML=`<i class="dot" style="background:${b.css}"></i>${esc(b.name)} → Bin ${b.n}`;$('#rWhy').textContent=r.why;$('#vf'+r.w).classList.add('worst')}
+
+/* ---------- controller: the same sequence the Pi will run ---------- */
+const ctl={st:'IDLE',t:0,cur:null,frames:0};
+const counts=[0,0,0,0],logRows=[];
+const S={paused:reduce,speed:1,stepping:false};
+const LBL_ON={IDLE:[1],FEED:[2,3],DETECT:[4,6],SCAN:[5,7],CLASSIFY:[10],AIM:[8],RELEASE:[6,4],LOG:[9]};
+const STEP_ON={IDLE:1,FEED:2,DETECT:4,SCAN:5,CLASSIFY:6,AIM:7,RELEASE:7,LOG:8};
+const ARCH_ON={IDLE:[],FEED:['ctrl','uln'],DETECT:['ir','ctrl'],SCAN:['cam','led','l298','ctrl','cv'],CLASSIFY:['cv','tfl','dec'],AIM:['dec','mg'],RELEASE:['sg','ir','ctrl'],LOG:['dec','log']};
+const tName=t=>'Tomato '+String(t.id).padStart(2,'0');
+function say(html){$('#status').innerHTML=html}
+function statusFor(s){const t=ctl.cur;switch(s){
+ case 'IDLE':return queue.length?'Ready.':'<b>Idle</b> — hopper empty. Load a batch to start.';
+ case 'FEED':return '<b>Feed</b> — star wheel steps 60° (one pocket) until the IR sensor sees a tomato.';
+ case 'DETECT':return `<b>${tName(t)}</b> is resting against the stopper — IR sensor confirms it.`;
+ case 'SCAN':return `<b>${tName(t)}</b> — LEDs on, rollers turning it at ≈30 rpm, capturing view ${Math.min(4,ctl.frames+1)} of 4.`;
+ case 'CLASSIFY':return `<b>${tName(t)}</b> — cropping and scoring 4 views.`;
+ case 'AIM':{const b=BINS[t.res.bin];return `<b>${tName(t)} — score: ${t.res.score}/100 — ${b.name}.</b> Diverter turning to Bin ${b.n}.`}
+ case 'RELEASE':return `<b>${tName(t)}</b> — stopper open, rolling into the diverter.`;
+ case 'LOG':{const b=BINS[t.res.bin];return `Logged <b>${tName(t)} — score: ${t.res.score}/100 — ${b.name}</b>.`}}}
+function setState(s){ctl.st=s;ctl.t=0;
+ $$('#states li').forEach(li=>li.classList.toggle('on',li.dataset.s===s));$$('#smList li').forEach(li=>li.classList.toggle('on',li.dataset.s===s));
+ const on=LBL_ON[s]||[];labels.forEach(l=>l.el.classList.toggle('on',on.includes(l.n)));
+ $$('#steps li').forEach(li=>li.classList.toggle('on',+li.dataset.n===STEP_ON[s]));
+ $$('.arch g[id]').forEach(g=>g.classList.toggle('on',(ARCH_ON[s]||[]).includes(g.id.slice(2))));
+ say(statusFor(s));
+ if(S.stepping){S.stepping=false;S.paused=true;syncPlay()}}
+function controller(dt,irOn){
+ const seat=tomatoes.find(t=>t.st==='seated'),transit=tomatoes.some(t=>['fall','chute','roll','toPocket'].includes(t.st)),down=tomatoes.some(t=>['exit','drop','chan','bin'].includes(t.st)&&t!==ctl.cur);
+ switch(ctl.st){
+  case 'IDLE':if(queue.length||pockets.some(Boolean)||transit||seat)setState('FEED');break;
+  case 'FEED':
+   if(seat){ctl.cur=seat;seat.views=[];clearViews();$('#vTitle').textContent=`Four views of ${tName(seat)}`;$('#rScore').innerHTML='–<small>/100</small>';$('#rCat').textContent='Scanning…';$('#rWhy').textContent='Waiting for all four views.';setState('DETECT');break}
+   if(wheelMoving()||transit){ctl.t=0;break}
+   ctl.t+=dt;if(ctl.t>.3){if(!queue.length&&!pockets.some(Boolean)){divS.t=BINS[HOME].ang*DEG;setState('IDLE');break}wheelS.t+=Math.PI/3;ctl.t=0}break;
+  case 'DETECT':ctl.t+=dt;if(ctl.t>=.35){ctl.frames=0;ctl.cur.spin=0;setState('SCAN')}break;
+  case 'SCAN':{const t=ctl.cur;ctl.t+=dt;ledT=1;
+   if(ctl.t>=.3&&!motorOn&&ctl.frames===0){capture(t,0);ctl.frames=1;motorOn=true;say(statusFor('SCAN'))}
+   if(motorOn&&ctl.frames<4&&t.spin>=ctl.frames*Math.PI/2){capture(t,ctl.frames);ctl.frames++;say(statusFor('SCAN'))}
+   if(ctl.frames>=4&&t.spin>=1.5*Math.PI+.3){motorOn=false;setState('CLASSIFY')}break}
+  case 'CLASSIFY':ctl.t+=dt;if(ctl.t>=.5){ledT=0;decide(ctl.cur);showResult(ctl.cur);setState('AIM')}break;
+  case 'AIM':if(down)break;divS.t=BINS[ctl.cur.res.bin].ang*DEG;if(Math.abs(divS.a-divS.t)<.004){ctl.t+=dt;if(ctl.t>=.25)setState('RELEASE')}break;
+  case 'RELEASE':{const t=ctl.cur;stopS.t=85*DEG;if(t.st==='seated'&&stopS.a>55*DEG){t.st='exit';t.s=40}
+   if(t.st!=='seated'&&!irOn){ctl.t+=dt;if(ctl.t>=.35&&t.p.x>STOPX+6+t.r){stopS.t=0;setState('LOG')}}break}
+  case 'LOG':ctl.t+=dt;if(ctl.t>=.3){const t=ctl.cur;counts[t.res.bin]++;$('#c'+t.res.bin).textContent=counts[t.res.bin];logRows.unshift(t);
+   $('#log').innerHTML=logRows.slice(0,12).map(x=>{const b=BINS[x.res.bin];return`<tr><td>${tName(x)}</td><td class="n">${x.res.score}/100</td><td><i class="dot" style="background:${b.css}"></i> ${esc(b.name)}</td></tr>`}).join('');
+   ctl.cur=null;setState('FEED')}break}}
+
+/* ---------- theme ---------- */
+const rgb=id=>{const m=getComputedStyle($(id)).backgroundColor.match(/[\d.]+/g)||[0,0,0];return new THREE.Color(m[0]/255,m[1]/255,m[2]/255)};
+function theme(){scene.background=rgb('#pScene');floorMat.color.copy(rgb('#pFloor'));const dark=scene.background.getHSL({}).l<.3;grid.material.color.setHex(dark?0xffffff:0x000000);dimMat.color.copy(rgb('#pInk'));hoodGlass.material.opacity=dark?.22:.14}
+theme();matchMedia('(prefers-color-scheme: dark)').addEventListener('change',theme);new MutationObserver(theme).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme','class','style']});
+
+/* ---------- views ---------- */
+const VIEWS={overview:[[1010,820,990],[300,190,0]],feed:[[-300,600,600],[110,340,0]],inspect:[[575,455,610],[338,255,0]],sort:[[690,840,420],[560,90,0]],electronics:[[330,360,-600],[345,60,-117]]};
+let tw=null,curView='overview';
+const VIEW_LBL={overview:null,feed:[1,2,3],inspect:[3,4,5,6,7],sort:[7,8,9],electronics:[10,5]};
+function goView(k,instant){curView=k;dims.visible=labelsOn&&k==='overview';$$('[data-view]').forEach(b=>{if(b.tagName==='BUTTON')b.setAttribute('aria-pressed',b.dataset.view===k)});const[p,t]=VIEWS[k],asp=cam.aspect||1.6,f=THREE.MathUtils.clamp(2/asp,1.15,2.6)*(k==='overview'?1.18:1);
+ const T=new THREE.Vector3(...t),P=new THREE.Vector3(...p).sub(T).multiplyScalar(f).add(T);tw={p0:cam.position.clone(),t0:controls.target.clone(),p1:P,t1:T,u:instant||reduce?1:0}}
+$$('button[data-view]').forEach(b=>b.addEventListener('click',()=>goView(b.dataset.view)));
+$$('#steps li').forEach(li=>li.addEventListener('click',()=>goView(li.dataset.view)));
+controls.addEventListener('start',()=>{tw=null});
+const lblShown=l=>{const f=VIEW_LBL[curView];return l.dim?curView==='overview':!f||f.includes(l.n)};
+
+/* ---------- controls ---------- */
+function syncPlay(){$('#playTxt').textContent=S.paused?'Play':'Pause';$('#playIco').setAttribute('d',S.paused?'M3 1.5v11l9-5.5z':'M2.5 1.5h3.2v11H2.5zM8.3 1.5h3.2v11H8.3z')}
+$('#play').addEventListener('click',()=>{S.paused=!S.paused;S.stepping=false;syncPlay()});
+$('#step').addEventListener('click',()=>{S.paused=false;S.stepping=true;syncPlay()});
+$$('[data-sp]').forEach(b=>b.addEventListener('click',()=>{S.speed=+b.dataset.sp;$$('[data-sp]').forEach(x=>x.setAttribute('aria-pressed',x===b))}));
+$('#batch').addEventListener('click',()=>{let n=0;for(const g of BATCH)if(addTomato(g))n++;else break;if(n)say(`Loaded ${n} tomatoes into the hopper.`)});
+$$('[data-add]').forEach(b=>b.addEventListener('click',()=>{if(addTomato(b.dataset.add))say('Added one tomato to the hopper.')}));
+$('#reset').addEventListener('click',()=>{for(const t of tomatoes){root.remove(t.g);t.g.children[0].material.map.dispose()}tomatoes.length=0;queue.length=0;pockets.fill(null);tid=0;binFill.forEach(l=>{l.length=0;l.n=0});
+ counts.fill(0);counts.forEach((c,i)=>$('#c'+i).textContent=0);logRows.length=0;$('#log').innerHTML='<tr><td colspan="3" class="muted">No tomatoes sorted yet.</td></tr>';
+ motorOn=false;ledT=0;stopS.t=0;divS.t=BINS[HOME].ang*DEG;ctl.cur=null;clearViews();$('#rScore').innerHTML='–<small>/100</small>';$('#rCat').textContent='Waiting for a tomato';$('#rWhy').textContent='Each view gets three probabilities: F fresh, S slightly rotten, R visibly rotten.';setState('IDLE')});
+$('#lblBtn').addEventListener('click',e=>{labelsOn=!labelsOn;e.currentTarget.setAttribute('aria-pressed',labelsOn);labelsEl.style.display=labelsOn?'':'none';dims.visible=labelsOn&&curView==='overview'});
+$('#xray').addEventListener('click',e=>{const on=e.currentTarget.getAttribute('aria-pressed')!=='true';e.currentTarget.setAttribute('aria-pressed',on);mat.hood.transparent=on;mat.hood.opacity=on?.1:1;mat.hood.depthWrite=!on;mat.hood.needsUpdate=true;hoodGlass.visible=!on;
+ mat.acr.opacity=on?.1:.2});
+
+/* ---------- loop ---------- */
+const ro=new ResizeObserver(()=>{const w=vp.clientWidth,h=Math.max(1,vp.clientHeight);renderer.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();vp.classList.toggle('compact',w<640)});ro.observe(vp);
+function simStep(dt){const irOn=actuators(dt);fillPocket();controller(dt,irOn);for(const t of tomatoes)move(t,dt)}
+const pv=new THREE.Vector3();let last=performance.now(),flash=0,piT=0,clock=0;
+function frame(now){requestAnimationFrame(frame);const real=Math.min(.05,(now-last)/1000);last=now;clock+=real;
+ const dt=S.paused?0:real*S.speed;
+ if(dt>0)simStep(dt);
+ const pulse=reduce?.3:.22+.14*Math.sin(clock*6);const active=GLOW[ctl.st]||[];glowMats.forEach(m=>m.emissiveIntensity=active.includes(m)||(m===mat.chute&&ctl.st==='FEED'&&tomatoes.some(t=>t.st==='chute'))?pulse:0);
+ if(tw){tw.u=Math.min(1,tw.u+real/.9);const e=1-Math.pow(1-tw.u,3);cam.position.lerpVectors(tw.p0,tw.p1,e);controls.target.lerpVectors(tw.t0,tw.t1,e);if(tw.u>=1)tw=null}
+ controls.update();renderer.shadowMap.needsUpdate=true;renderer.render(scene,cam);
+ piT+=real;const aiOpen=!$('[data-panel="ai"]').hidden,insetOn=getComputedStyle($('.pi')).display!=='none';
+ if(piT>.05&&(aiOpen||insetOn)){piT=0;renderPi();const seat=ctl.cur&&['DETECT','SCAN','CLASSIFY','AIM'].includes(ctl.st)?ctl.cur:null,rec=ctl.st==='SCAN'&&ctl.frames>0?`REC ${ctl.frames}/4`:'';
+  liveCs.forEach(c=>drawFeed(c,seat,rec));if(flash>0){liveCs.forEach(c=>{c.fillStyle=`rgba(255,255,255,${flash*2.5})`;c.fillRect(0,0,c.canvas.width,c.canvas.height)})}}
+ flash=Math.max(0,flash-real);$('#piTag').textContent=ledLvl>.5?'LEDs on':'live';
+ if(labelsOn){const w=vp.clientWidth,h=vp.clientHeight;for(const l of labels){pv.copy(l.pos).project(cam);const ok=lblShown(l)&&pv.z<1&&Math.abs(pv.x)<1.05&&Math.abs(pv.y)<1.05;l.el.style.display=ok?'':'none';if(ok)l.el.style.transform=`translate(${((pv.x+1)/2*w).toFixed(1)}px,${((1-pv.y)/2*h).toFixed(1)}px) translate(-50%,-50%)`}}}
+
+/* ---------- start mid-use ---------- */
+for(const g of BATCH)addTomato(g);
+tomatoes.forEach(t=>{t.p.copy(slotPos(t.slot,t.r));t.g.position.copy(t.p)});
+setState('IDLE');syncPlay();
+requestAnimationFrame(()=>{const w=vp.clientWidth,h=Math.max(1,vp.clientHeight);cam.aspect=w/h;cam.updateProjectionMatrix();goView('overview',true);requestAnimationFrame(frame)});
+
+/* STL of the machine (no tomatoes), for local export */
+window.SORTEZ={view(k){goView(k,true)},run(sec){for(let i=0;i<sec*60;i++)simStep(1/60);return this.dbg()},dbg:()=>({st:ctl.st,t:ctl.t,wheel:[wheelS.a,wheelS.t],pockets:pockets.map(p=>p&&p.id),tom:tomatoes.map(t=>[t.id,t.st,Math.round(t.p.x),Math.round(t.p.y)]),clock,paused:S.paused}),stl(){root.updateMatrixWorld(true);const tri=[],a=new THREE.Vector3(),b=new THREE.Vector3(),c=new THREE.Vector3(),n=new THREE.Vector3(),e=new THREE.Vector3();
+ for(const m of parts){const pos=m.geometry.attributes.position,idx=m.geometry.index,cnt=idx?idx.count/3:pos.count/3;for(let i=0;i<cnt;i++){const i0=idx?idx.getX(i*3):i*3,i1=idx?idx.getX(i*3+1):i*3+1,i2=idx?idx.getX(i*3+2):i*3+2;
+  a.fromBufferAttribute(pos,i0).applyMatrix4(m.matrixWorld);b.fromBufferAttribute(pos,i1).applyMatrix4(m.matrixWorld);c.fromBufferAttribute(pos,i2).applyMatrix4(m.matrixWorld);n.subVectors(c,b).cross(e.subVectors(a,b)).normalize();tri.push([n.x,n.y,n.z,a.x,a.y,a.z,b.x,b.y,b.z,c.x,c.y,c.z])}}
+ const buf=new ArrayBuffer(84+tri.length*50),dv=new DataView(buf),hd='SORT-EZ design v2 - gravity-fed tomato sorter, units mm, Y up';for(let i=0;i<hd.length;i++)dv.setUint8(i,hd.charCodeAt(i));dv.setUint32(80,tri.length,true);
+ let o=84;for(const t of tri){for(const v of t){dv.setFloat32(o,v,true);o+=4}o+=2}return buf}};
+})();
+</script>
+</body>
+</html>
